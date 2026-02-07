@@ -1,0 +1,305 @@
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+import json
+import numpy as np
+from matplotlib.ticker import MaxNLocator
+
+# Настройка стиля графиков
+plt.style.use('seaborn-v0_8-darkgrid')
+sns.set_palette("husl")
+
+def load_and_prepare_data(file_path):
+    """
+    Загрузка данных из JSON файла и преобразование в DataFrame
+    """
+    try:
+        # Загрузка данных из JSON
+        with open(file_path, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        
+        # Преобразование в DataFrame
+        # Если данные уже в виде списка словарей
+        if isinstance(data, list):
+            df = pd.DataFrame(data)
+        # Если данные вложены в структуре
+        elif isinstance(data, dict):
+            # Попробуем найти ключ, содержащий события
+            for key in ['events', 'data', 'records']:
+                if key in data and isinstance(data[key], list):
+                    df = pd.DataFrame(data[key])
+                    break
+            else:
+                # Если не нашли подходящий ключ, создаем DataFrame из всего
+                df = pd.DataFrame([data])
+        else:
+            raise ValueError("Неизвестный формат JSON данных")
+        
+        print(f"Данные успешно загружены. Записей: {len(df)}")
+        return df
+    
+    except FileNotFoundError:
+        print(f"Ошибка: Файл {file_path} не найден.")
+        # Создание тестовых данных, если файл отсутствует
+        print("Создаем тестовые данные...")
+        return generate_sample_data()
+    except Exception as e:
+        print(f"Ошибка при загрузке файла: {e}")
+        return generate_sample_data()
+
+def generate_sample_data():
+    """
+    Генерация тестовых данных, если файл events.json не найден
+    """
+    np.random.seed(42)
+    
+    # Типы событий информационной безопасности
+    event_types = [
+        "Brute Force Attack",
+        "Malware Detection",
+        "Phishing Attempt",
+        "DDoS Attack",
+        "Unauthorized Access",
+        "Data Exfiltration",
+        "SQL Injection",
+        "XSS Attack",
+        "Port Scanning",
+        "Ransomware Activity",
+        "Insider Threat",
+        "Zero-Day Exploit",
+        "Credential Theft",
+        "IoT Device Compromise",
+        "Cloud Misconfiguration"
+    ]
+    
+    # Генерация 1000 случайных событий
+    n_events = 1000
+    data = {
+        'signature': np.random.choice(event_types, n_events, p=np.random.dirichlet(np.ones(len(event_types)))),
+        'timestamp': pd.date_range('2024-01-01', periods=n_events, freq='H'),
+        'severity': np.random.choice(['Low', 'Medium', 'High', 'Critical'], n_events, p=[0.4, 0.3, 0.2, 0.1]),
+        'source_ip': [f"192.168.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}" for _ in range(n_events)],
+        'destination_ip': [f"10.0.{np.random.randint(1, 255)}.{np.random.randint(1, 255)}" for _ in range(n_events)],
+        'user': [f"user{np.random.randint(1, 100)}" for _ in range(n_events)]
+    }
+    
+    df = pd.DataFrame(data)
+    print(f"Создано тестовых записей: {len(df)}")
+    return df
+
+def analyze_event_distribution(df):
+    """
+    Анализ распределения событий по типам
+    """
+    print("\n" + "="*60)
+    print("АНАЛИЗ РАСПРЕДЕЛЕНИЯ СОБЫТИЙ ИБ")
+    print("="*60)
+    
+    # Проверка наличия поля 'signature'
+    if 'signature' not in df.columns:
+        print("Внимание: поле 'signature' не найдено в данных.")
+        print("Доступные колонки:", list(df.columns))
+        
+        # Попробуем найти похожее поле
+        possible_columns = [col for col in df.columns if 'signature' in col.lower() or 'type' in col.lower() or 'event' in col.lower()]
+        if possible_columns:
+            print(f"Возможные альтернативные поля: {possible_columns}")
+            return None
+        else:
+            return None
+    
+    # Анализ распределения
+    event_counts = df['signature'].value_counts()
+    
+    print(f"Всего уникальных типов событий: {len(event_counts)}")
+    print(f"\nТоп-15 самых частых событий:")
+    print("-" * 40)
+    
+    for i, (event_type, count) in enumerate(event_counts.head(15).items(), 1):
+        percentage = (count / len(df)) * 100
+        print(f"{i:2}. {event_type:<35} - {count:>4} событий ({percentage:.1f}%)")
+    
+    print("\nОбщая статистика:")
+    print(f"Всего событий: {len(df)}")
+    print(f"Среднее количество событий на тип: {event_counts.mean():.1f}")
+    print(f"Медианное количество событий на тип: {event_counts.median():.1f}")
+    print(f"Максимальное количество: {event_counts.max()}")
+    print(f"Минимальное количество: {event_counts.min()}")
+    
+    return event_counts
+
+def visualize_event_distribution(event_counts):
+    """
+    Визуализация распределения типов событий
+    """
+    if event_counts is None or len(event_counts) == 0:
+        print("Нет данных для визуализации")
+        return
+    
+    # Создаем фигуру с несколькими графиками
+    fig = plt.figure(figsize=(16, 10))
+    
+    # 1. Столбчатая диаграмма (топ-20 событий)
+    ax1 = plt.subplot(2, 2, 1)
+    top_n = min(20, len(event_counts))
+    top_events = event_counts.head(top_n)
+    
+    bars = ax1.barh(range(len(top_events)), top_events.values)
+    ax1.set_yticks(range(len(top_events)))
+    ax1.set_yticklabels(top_events.index)
+    ax1.invert_yaxis()  # самый частый вверху
+    ax1.set_xlabel('Количество событий')
+    ax1.set_title(f'Топ-{top_n} типов событий информационной безопасности')
+    ax1.grid(True, alpha=0.3)
+    
+    # Добавляем значения на столбцы
+    for i, (bar, count) in enumerate(zip(bars, top_events.values)):
+        width = bar.get_width()
+        ax1.text(width + max(top_events.values) * 0.01, bar.get_y() + bar.get_height()/2,
+                f'{count}', ha='left', va='center', fontweight='bold')
+    
+    # 2. Круговая диаграмма (топ-10 событий)
+    ax2 = plt.subplot(2, 2, 2)
+    top_for_pie = min(10, len(event_counts))
+    pie_data = event_counts.head(top_for_pie)
+    other_count = event_counts[top_for_pie:].sum()
+    
+    if other_count > 0:
+        pie_data = pd.concat([pie_data, pd.Series([other_count], index=['Остальные'])])
+    
+    colors = plt.cm.Set3(np.linspace(0, 1, len(pie_data)))
+    wedges, texts, autotexts = ax2.pie(pie_data.values, labels=pie_data.index,
+                                       autopct='%1.1f%%', startangle=90,
+                                       colors=colors, textprops={'fontsize': 9})
+    
+    ax2.set_title(f'Распределение событий (топ-{top_for_pie} + остальные)')
+    
+    # 3. Накопительная диаграмма
+    ax3 = plt.subplot(2, 2, 3)
+    cumulative_percentage = (event_counts.cumsum() / event_counts.sum() * 100)
+    
+    ax3.plot(range(1, len(cumulative_percentage) + 1), cumulative_percentage.values, 
+             marker='o', linewidth=2, markersize=4)
+    ax3.axhline(y=80, color='r', linestyle='--', alpha=0.5, label='80% событий')
+    ax3.axhline(y=90, color='orange', linestyle='--', alpha=0.5, label='90% событий')
+    
+    ax3.set_xlabel('Количество типов событий (отсортировано по частоте)')
+    ax3.set_ylabel('Накопительный процент событий')
+    ax3.set_title('Накопительное распределение событий')
+    ax3.legend()
+    ax3.grid(True, alpha=0.3)
+    ax3.xaxis.set_major_locator(MaxNLocator(integer=True))
+    
+    # 4. Box plot распределения
+    ax4 = plt.subplot(2, 2, 4)
+    ax4.boxplot(event_counts.values, vert=False)
+    ax4.scatter([event_counts.mean()], [1], color='red', s=100, 
+                marker='o', label=f'Среднее: {event_counts.mean():.1f}')
+    ax4.scatter([event_counts.median()], [1], color='green', s=100, 
+                marker='s', label=f'Медиана: {event_counts.median():.1f}')
+    
+    ax4.set_xlabel('Количество событий на тип')
+    ax4.set_title('Распределение частоты событий по типам')
+    ax4.legend()
+    ax4.grid(True, alpha=0.3)
+    
+    # Общий заголовок
+    plt.suptitle('Анализ распределения событий информационной безопасности', 
+                 fontsize=16, fontweight='bold', y=1.02)
+    
+    plt.tight_layout()
+    plt.show()
+    
+    # Дополнительный график: все события (если их не слишком много)
+    if len(event_counts) <= 30:
+        fig2, ax2 = plt.subplots(figsize=(14, 8))
+        
+        bars = ax2.bar(range(len(event_counts)), event_counts.values)
+        ax2.set_xlabel('Типы событий')
+        ax2.set_ylabel('Количество событий')
+        ax2.set_title('Полное распределение типов событий')
+        ax2.set_xticks(range(len(event_counts)))
+        ax2.set_xticklabels(event_counts.index, rotation=45, ha='right')
+        
+        # Добавляем значения на столбцы
+        for bar, count in zip(bars, event_counts.values):
+            height = bar.get_height()
+            ax2.text(bar.get_x() + bar.get_width()/2., height + max(event_counts.values) * 0.01,
+                    f'{count}', ha='center', va='bottom', fontsize=9)
+        
+        plt.tight_layout()
+        plt.show()
+
+def save_analysis_report(df, event_counts, filename='security_events_analysis.txt'):
+    """
+    Сохранение отчета анализа в текстовый файл
+    """
+    with open(filename, 'w', encoding='utf-8') as f:
+        f.write("ОТЧЕТ ПО АНАЛИЗУ СОБЫТИЙ ИНФОРМАЦИОННОЙ БЕЗОПАСНОСТИ\n")
+        f.write("="*60 + "\n\n")
+        
+        f.write(f"Общее количество событий: {len(df)}\n")
+        f.write(f"Количество уникальных типов событий: {len(event_counts)}\n")
+        f.write(f"Период данных: {df['timestamp'].min()} - {df['timestamp'].max()}\n\n")
+        
+        f.write("Топ-20 самых частых типов событий:\n")
+        f.write("-"*50 + "\n")
+        
+        for i, (event_type, count) in enumerate(event_counts.head(20).items(), 1):
+            percentage = (count / len(df)) * 100
+            f.write(f"{i:2}. {event_type:<40} - {count:>6} ({percentage:.2f}%)\n")
+    
+    print(f"\nОтчет сохранен в файл: {filename}")
+
+def main():
+    """
+    Основная функция выполнения задания
+    """
+    print("="*60)
+    print("АНАЛИЗ СОБЫТИЙ ИНФОРМАЦИОННОЙ БЕЗОПАПСНОСТИ")
+    print("="*60)
+    
+    # Этап 1: Загрузка данных
+    print("\nЭтап 1: Загрузка данных из events.json")
+    file_path = 'events.json'  # Путь к файлу с данными
+    df = load_and_prepare_data(file_path)
+    
+    # Вывод информации о данных
+    print("\nПервые 5 записей данных:")
+    print(df.head())
+    
+    print("\nИнформация о данных:")
+    print(df.info())
+    
+    print("\nОписательная статистика:")
+    print(df.describe(include='all'))
+    
+    # Этап 2: Анализ распределения событий
+    print("\nЭтап 2: Анализ распределения событий по типам")
+    event_counts = analyze_event_distribution(df)
+    
+    if event_counts is not None:
+        # Этап 3: Визуализация данных
+        print("\nЭтап 3: Визуализация распределения событий")
+        visualize_event_distribution(event_counts)
+        
+        # Дополнительно: сохранение отчета
+        save_analysis_report(df, event_counts)
+        
+        # Анализ по времени (дополнительно)
+        if 'timestamp' in df.columns:
+            df['timestamp'] = pd.to_datetime(df['timestamp'])
+            df['hour'] = df['timestamp'].dt.hour
+            df['day_of_week'] = df['timestamp'].dt.day_name()
+            
+            print("\nДополнительный анализ по времени:")
+            print(f"Событий в час (в среднем): {len(df) / df['hour'].nunique():.1f}")
+            print(f"Самый активный час: {df['hour'].mode().iloc[0]}:00")
+            print(f"Самый активный день: {df['day_of_week'].mode().iloc[0]}")
+    
+    print("\n" + "="*60)
+    print("АНАЛИЗ ЗАВЕРШЕН")
+    print("="*60)
+
+if __name__ == "__main__":
+    main()
